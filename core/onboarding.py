@@ -24,6 +24,8 @@ SAC_ERROR_HINTS = ("control de aplicaciones", "code integrity", "dll load failed
 
 DEFAULT_MIC_LABEL = "(predeterminado del sistema)"
 
+NPM_INSTALL_CMD = "winget install -e --id OpenJS.NodeJS.LTS"
+
 
 def already_onboarded():
     return MARKER.exists()
@@ -36,6 +38,22 @@ def mark_onboarded():
 
 def _claude_available():
     return any(shutil.which(n) for n in ("claude", "claude.cmd", "claude.exe"))
+
+
+def _npm_available():
+    return any(shutil.which(n) for n in ("npm", "npm.cmd"))
+
+
+def _install_claude_code():
+    """Corre 'npm install -g @anthropic-ai/claude-code'. Devuelve (ok, detalle)."""
+    cmd = ["cmd", "/c", "npm", "install", "-g", "@anthropic-ai/claude-code"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        if proc.returncode == 0:
+            return True, proc.stdout.strip()
+        return False, (proc.stderr or proc.stdout).strip()
+    except Exception as exc:
+        return False, str(exc)
 
 
 def _claude_logged_in():
@@ -114,6 +132,7 @@ class Wizard:
             "transcribe": self._transcribe_result,
             "mic": self._mic_result,
             "loopback": self._loopback_result,
+            "install_claude": self._install_claude_result,
         }[kind](payload)
 
     # ---------- Paso 1: Bienvenida ----------
@@ -264,23 +283,69 @@ class Wizard:
             self._button(self.btn_row, "Saltar por ahora", self._step_claude_check).pack(side="left")
             self._button(self.btn_row, "Reintentar", self._step_system_audio, primary=True).pack(side="right")
 
-    # ---------- Paso 5: Deteccion de Claude Code ----------
+    # ---------- Paso 5: Deteccion/instalacion de Claude Code ----------
     def _step_claude_check(self):
         self._reset_step()
         self.title_lbl.config(text="Conectar tu Claude Code")
         if _claude_available():
             self._step_session_check()
             return
+        if _npm_available():
+            self._step_install_claude_auto()
+        else:
+            self._step_need_npm()
+
+    def _step_need_npm(self):
+        self._reset_step()
+        self.title_lbl.config(text="Falta Node.js/npm")
         self.msg_lbl.config(text=(
-            "No encontre Claude Code instalado. ScribeMeets usa tu suscripcion mensual "
-            "(sin cobro por token) via el comando 'claude -p'.\n\n"
-            "Instalalo abriendo una terminal y corriendo:\n"
-            "npm install -g @anthropic-ai/claude-code\n\n"
-            "(Necesitas Node.js instalado primero: nodejs.org)"
+            "ScribeMeets necesita Claude Code, que se instala via npm (viene con "
+            "Node.js) y no encontre npm en tu equipo.\n\n"
+            "Copia y pega esto en PowerShell:"
+        ))
+        cmd_box = tk.Entry(self.extra, font=("Consolas", 9), fg=FG, bg=BG_HOVER,
+                            relief="flat", insertbackground=FG, readonlybackground=BG_HOVER)
+        cmd_box.insert(0, NPM_INSTALL_CMD)
+        cmd_box.configure(state="readonly")
+        cmd_box.pack(fill="x", ipady=4, pady=(2, 8))
+        self._button(self.extra, "Copiar comando", self._copy_npm_cmd).pack(anchor="w")
+
+        self._button(self.btn_row, "Saltar por ahora", self._finish).pack(side="left")
+        self._button(self.btn_row, "npm listo", self._step_claude_check, primary=True).pack(side="right")
+
+    def _copy_npm_cmd(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(NPM_INSTALL_CMD)
+
+    def _step_install_claude_auto(self):
+        self._reset_step()
+        self.title_lbl.config(text="Instalando Claude Code...")
+        self.msg_lbl.config(text=(
+            "Corriendo 'npm install -g @anthropic-ai/claude-code' por ti. "
+            "Puede tardar un minuto, no cierres esta ventana."
+        ))
+
+        def worker():
+            ok, detail = _install_claude_code()
+            self._events.put(("install_claude", (ok, detail)))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self._poll()
+
+    def _install_claude_result(self, payload):
+        ok, detail = payload
+        self._reset_step()
+        if ok and _claude_available():
+            self._step_session_check()
+            return
+        self.title_lbl.config(text="No pude instalar Claude Code")
+        self.msg_lbl.config(text=(
+            f"Detalle: {detail[:250] or 'sin detalle'}\n\n"
+            "Tambien lo puedes instalar a mano en una terminal:\n"
+            "npm install -g @anthropic-ai/claude-code"
         ))
         self._button(self.btn_row, "Saltar por ahora", self._finish).pack(side="left")
-        self._button(self.btn_row, "Ya lo instale, verificar", self._step_claude_check,
-                      primary=True).pack(side="right")
+        self._button(self.btn_row, "Reintentar", self._step_claude_check, primary=True).pack(side="right")
 
     # ---------- Paso 6: Verificacion de sesion ----------
     def _step_session_check(self):
