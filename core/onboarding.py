@@ -1,6 +1,7 @@
 """Onboarding: wizard de primera vez que conecta la suscripcion de Claude Code
-del usuario y detecta problemas conocidos (Claude Code ausente/sin sesion, Smart
-App Control bloqueando faster-whisper) antes de abrir la pastilla flotante.
+del usuario, prueba el microfono y el audio del sistema, y detecta problemas
+conocidos (Claude Code ausente/sin sesion, Smart App Control bloqueando
+faster-whisper) antes de abrir la pastilla flotante.
 """
 import queue
 import shutil
@@ -20,6 +21,8 @@ FG = "#e6e6e6"
 ACCENT = "#4a90d9"
 
 SAC_ERROR_HINTS = ("control de aplicaciones", "code integrity", "dll load failed")
+
+DEFAULT_MIC_LABEL = "(predeterminado del sistema)"
 
 
 def already_onboarded():
@@ -58,7 +61,7 @@ class Wizard:
         self.root = tk.Tk()
         self.root.title("Bienvenido a ScribeMeets")
         self.root.configure(bg=BG)
-        self.root.geometry("440x280")
+        self.root.geometry("460x360")
         self.root.attributes("-topmost", True)
         self._events = queue.Queue()
 
@@ -70,8 +73,11 @@ class Wizard:
         self.title_lbl.pack(fill="x")
 
         self.msg_lbl = tk.Label(self.body, text="", fg=FG, bg=BG, font=("Segoe UI", 9),
-                                 justify="left", anchor="w", wraplength=400)
+                                 justify="left", anchor="w", wraplength=420)
         self.msg_lbl.pack(fill="x", pady=(8, 12))
+
+        self.extra = tk.Frame(self.body, bg=BG)
+        self.extra.pack(fill="both", expand=True)
 
         self.btn_row = tk.Frame(self.body, bg=BG)
         self.btn_row.pack(fill="x", side="bottom")
@@ -80,15 +86,22 @@ class Wizard:
 
     # ---------- Helpers de UI ----------
     def _button(self, parent, text, command, primary=False):
-        btn = tk.Button(parent, text=text, command=command,
-                         bg=ACCENT if primary else BG_HOVER, fg="white" if primary else FG,
-                         relief="flat", bd=0, activebackground="#3a3a3a",
-                         font=("Segoe UI", 9), padx=10, pady=4, cursor="hand2")
-        return btn
+        return tk.Button(parent, text=text, command=command,
+                          bg=ACCENT if primary else BG_HOVER, fg="white" if primary else FG,
+                          relief="flat", bd=0, activebackground="#3a3a3a",
+                          font=("Segoe UI", 9), padx=10, pady=4, cursor="hand2")
 
     def _clear_buttons(self):
         for w in self.btn_row.winfo_children():
             w.destroy()
+
+    def _clear_extra(self):
+        for w in self.extra.winfo_children():
+            w.destroy()
+
+    def _reset_step(self):
+        self._clear_buttons()
+        self._clear_extra()
 
     def _poll(self):
         try:
@@ -96,28 +109,30 @@ class Wizard:
         except queue.Empty:
             self.root.after(150, self._poll)
             return
-        if kind == "session":
-            self._session_result(payload)
-        elif kind == "audio":
-            self._audio_result(payload)
+        {
+            "session": self._session_result,
+            "transcribe": self._transcribe_result,
+            "mic": self._mic_result,
+            "loopback": self._loopback_result,
+        }[kind](payload)
 
     # ---------- Paso 1: Bienvenida ----------
     def _step_welcome(self):
+        self._reset_step()
         self.title_lbl.config(text="Bienvenido a ScribeMeets")
         self.msg_lbl.config(text=(
             "Graba reuniones (sistema + microfono), las transcribe localmente y las "
             "resume con Claude.\n\nPrivado por diseno: el audio nunca sale de tu PC. "
             "Solo el texto transcrito viaja a Anthropic para generar el resumen."
         ))
-        self._clear_buttons()
         self._button(self.btn_row, "Continuar", self._step_folder, primary=True).pack(side="right")
 
     # ---------- Paso 2: Carpeta de guardado ----------
     def _step_folder(self):
+        self._reset_step()
         self.title_lbl.config(text="Carpeta de guardado")
         self._folder_choice = settings.load().get("output_dir") or str(Path.home() / "ScribeMeets")
         self._render_folder_msg()
-        self._clear_buttons()
         self._button(self.btn_row, "Elegir otra carpeta...", self._pick_folder).pack(side="left")
         self._button(self.btn_row, "Continuar", self._confirm_folder, primary=True).pack(side="right")
 
@@ -136,10 +151,122 @@ class Wizard:
 
     def _confirm_folder(self):
         settings.save({"output_dir": self._folder_choice})
-        self._step_claude_check()
+        self._step_microphone()
 
-    # ---------- Paso 3: Deteccion de Claude Code ----------
+    # ---------- Paso 3: Elegir y probar microfono ----------
+    def _step_microphone(self):
+        self._reset_step()
+        self.title_lbl.config(text="Elegir y probar tu microfono")
+        from core import recorder
+        try:
+            self._mic_names = recorder.list_microphone_names()
+        except Exception:
+            self._mic_names = []
+
+        current = settings.load().get("microphone")
+        initial = current if current in self._mic_names else DEFAULT_MIC_LABEL
+        self._mic_var = tk.StringVar(value=initial)
+
+        self.msg_lbl.config(text=(
+            "Elige el microfono que vas a usar y presiona Probar. Cuando se te "
+            "indique, habla o haz un sonido durante 2 segundos."
+        ))
+        for opt in [DEFAULT_MIC_LABEL] + self._mic_names:
+            tk.Radiobutton(
+                self.extra, text=opt, variable=self._mic_var, value=opt, fg=FG, bg=BG,
+                selectcolor=BG_HOVER, activebackground=BG, activeforeground=FG,
+                font=("Segoe UI", 9), anchor="w", justify="left",
+            ).pack(fill="x", anchor="w")
+
+        self._button(self.btn_row, "Saltar por ahora", self._step_system_audio).pack(side="left")
+        self._button(self.btn_row, "Probar microfono", self._test_microphone, primary=True).pack(side="right")
+
+    def _test_microphone(self):
+        chosen = self._mic_var.get()
+        mic_name = None if chosen == DEFAULT_MIC_LABEL else chosen
+        self._reset_step()
+        self.title_lbl.config(text="Probando microfono...")
+        self.msg_lbl.config(text="Habla o haz un sonido ahora (2 segundos)...")
+
+        def worker():
+            from core import recorder
+            try:
+                rms = recorder.measure_microphone_rms(mic_name=mic_name, seconds=2.0)
+                self._events.put(("mic", (True, rms, mic_name)))
+            except Exception as exc:
+                self._events.put(("mic", (False, str(exc), mic_name)))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self._poll()
+
+    def _mic_result(self, payload):
+        ok, value, mic_name = payload
+        from core import recorder
+        self._reset_step()
+        if ok and value > recorder.RMS_SILENCE_THRESHOLD:
+            settings.save({"microphone": mic_name})
+            self.title_lbl.config(text="Microfono OK")
+            self.msg_lbl.config(text=f"Detecte audio correctamente (nivel {value:.4f}).")
+            self._button(self.btn_row, "Continuar", self._step_system_audio, primary=True).pack(side="right")
+        else:
+            detail = value if not ok else f"nivel muy bajo ({value:.5f})"
+            self.title_lbl.config(text="No detecte sonido")
+            self.msg_lbl.config(text=(
+                f"No logre captar audio del microfono elegido ({detail}). Revisa que "
+                "sea el correcto y que no este silenciado, y vuelve a intentar."
+            ))
+            self._button(self.btn_row, "Saltar por ahora", self._step_system_audio).pack(side="left")
+            self._button(self.btn_row, "Elegir/reintentar", self._step_microphone, primary=True).pack(side="right")
+
+    # ---------- Paso 4: Probar audio del sistema (loopback) ----------
+    def _step_system_audio(self):
+        self._reset_step()
+        self.title_lbl.config(text="Probar audio del sistema")
+        self.msg_lbl.config(text=(
+            "Vamos a reproducir un sonido corto por tus parlantes o audifonos y "
+            "confirmar que ScribeMeets lo captura (asi se graba el audio de la "
+            "reunion, ademas de tu voz)."
+        ))
+        self._button(self.btn_row, "Saltar por ahora", self._step_claude_check).pack(side="left")
+        self._button(self.btn_row, "Reproducir y probar", self._test_system_audio, primary=True).pack(side="right")
+
+    def _test_system_audio(self):
+        self._reset_step()
+        self.title_lbl.config(text="Reproduciendo sonido de prueba...")
+        self.msg_lbl.config(text="Vas a escuchar un tono corto. No lo silencies.")
+
+        def worker():
+            from core import recorder
+            try:
+                rms = recorder.measure_loopback_rms(seconds=2.0)
+                self._events.put(("loopback", (True, rms)))
+            except Exception as exc:
+                self._events.put(("loopback", (False, str(exc))))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self._poll()
+
+    def _loopback_result(self, payload):
+        ok, value = payload
+        from core import recorder
+        self._reset_step()
+        if ok and value > recorder.RMS_SILENCE_THRESHOLD:
+            self.title_lbl.config(text="Audio del sistema OK")
+            self.msg_lbl.config(text=f"Se capturo el sonido correctamente (nivel {value:.4f}).")
+            self._button(self.btn_row, "Continuar", self._step_claude_check, primary=True).pack(side="right")
+        else:
+            detail = value if not ok else f"nivel muy bajo ({value:.5f})"
+            self.title_lbl.config(text="No detecte el sonido de prueba")
+            self.msg_lbl.config(text=(
+                f"No logre capturar el audio del sistema ({detail}). Revisa el volumen "
+                "y el dispositivo de reproduccion, y vuelve a intentar."
+            ))
+            self._button(self.btn_row, "Saltar por ahora", self._step_claude_check).pack(side="left")
+            self._button(self.btn_row, "Reintentar", self._step_system_audio, primary=True).pack(side="right")
+
+    # ---------- Paso 5: Deteccion de Claude Code ----------
     def _step_claude_check(self):
+        self._reset_step()
         self.title_lbl.config(text="Conectar tu Claude Code")
         if _claude_available():
             self._step_session_check()
@@ -151,16 +278,15 @@ class Wizard:
             "npm install -g @anthropic-ai/claude-code\n\n"
             "(Necesitas Node.js instalado primero: nodejs.org)"
         ))
-        self._clear_buttons()
         self._button(self.btn_row, "Saltar por ahora", self._finish).pack(side="left")
         self._button(self.btn_row, "Ya lo instale, verificar", self._step_claude_check,
                       primary=True).pack(side="right")
 
-    # ---------- Paso 4: Verificacion de sesion ----------
+    # ---------- Paso 6: Verificacion de sesion ----------
     def _step_session_check(self):
+        self._reset_step()
         self.title_lbl.config(text="Verificando tu sesion...")
         self.msg_lbl.config(text="Probando 'claude -p' con tu cuenta. Puede tardar unos segundos.")
-        self._clear_buttons()
 
         def worker():
             ok = _claude_logged_in()
@@ -170,8 +296,9 @@ class Wizard:
         self._poll()
 
     def _session_result(self, ok):
+        self._reset_step()
         if ok:
-            self._step_audio_check()
+            self._step_transcribe_check()
             return
         self.title_lbl.config(text="Falta iniciar sesion")
         self.msg_lbl.config(text=(
@@ -179,7 +306,6 @@ class Wizard:
             "Se abrira una terminal para que inicies sesion con tu cuenta. Cuando "
             "termine, vuelve aqui y presiona Reintentar."
         ))
-        self._clear_buttons()
         self._button(self.btn_row, "Saltar por ahora", self._finish).pack(side="left")
         self._button(self.btn_row, "Reintentar", self._step_session_check).pack(side="right", padx=(0, 8))
         self._button(self.btn_row, "Iniciar sesion", self._launch_login, primary=True).pack(side="right")
@@ -187,20 +313,21 @@ class Wizard:
     def _launch_login(self):
         subprocess.Popen(["cmd", "/c", "start", "Claude Code - inicia sesion", "cmd", "/k", "claude"])
 
-    # ---------- Paso 5: Prueba de humo del decodificador de audio ----------
-    def _step_audio_check(self):
+    # ---------- Paso 7: Prueba de humo del decodificador de audio ----------
+    def _step_transcribe_check(self):
+        self._reset_step()
         self.title_lbl.config(text="Verificando la transcripcion local...")
         self.msg_lbl.config(text="Un momento...")
-        self._clear_buttons()
 
         def worker():
             err = _whisper_import_error()
-            self._events.put(("audio", err))
+            self._events.put(("transcribe", err))
 
         threading.Thread(target=worker, daemon=True).start()
         self._poll()
 
-    def _audio_result(self, err):
+    def _transcribe_result(self, err):
+        self._reset_step()
         if err is None:
             self._step_done()
             return
@@ -218,15 +345,14 @@ class Wizard:
         else:
             self.title_lbl.config(text="No pude verificar la transcripcion")
             self.msg_lbl.config(text=f"Detalle: {err[:200]}")
-        self._clear_buttons()
         self._button(self.btn_row, "Saltar por ahora", self._finish).pack(side="left")
-        self._button(self.btn_row, "Reintentar", self._step_audio_check, primary=True).pack(side="right")
+        self._button(self.btn_row, "Reintentar", self._step_transcribe_check, primary=True).pack(side="right")
 
-    # ---------- Paso 6: Listo ----------
+    # ---------- Paso 8: Listo ----------
     def _step_done(self):
+        self._reset_step()
         self.title_lbl.config(text="Todo listo")
         self.msg_lbl.config(text="ScribeMeets esta configurado con tu cuenta. Se abrira la pastilla flotante.")
-        self._clear_buttons()
         self._button(self.btn_row, "Empezar", self._finish, primary=True).pack(side="right")
 
     def _finish(self):

@@ -12,6 +12,9 @@ import soundfile as sf
 import config
 
 
+RMS_SILENCE_THRESHOLD = 1e-3
+
+
 def list_devices():
     """Devuelve (nombre_speaker_loopback, nombre_microfono) para diagnostico."""
     speaker = sc.default_speaker()
@@ -21,6 +24,55 @@ def list_devices():
     except Exception:
         mic_name = None
     return speaker.name, mic_name
+
+
+def list_microphone_names():
+    """Nombres de los microfonos fisicos disponibles (sin loopback)."""
+    return [m.name for m in sc.all_microphones()]
+
+
+def _rms(arr):
+    if arr.size == 0:
+        return 0.0
+    return float(np.sqrt(np.mean(np.square(arr))))
+
+
+def measure_microphone_rms(mic_name=None, seconds=2.0, samplerate=None):
+    """Graba `seconds` desde el microfono indicado (o el default) y devuelve
+    su RMS, para confirmar que el microfono elegido capta audio real."""
+    samplerate = samplerate or config.SAMPLE_RATE
+    device = sc.get_microphone(mic_name) if mic_name else sc.default_microphone()
+    with device.recorder(samplerate=samplerate, channels=1, blocksize=config.BLOCKSIZE) as rec:
+        data = rec.record(numframes=int(samplerate * seconds))
+    arr = data[:, 0] if data.ndim > 1 else data
+    return _rms(arr.astype(np.float32))
+
+
+def measure_loopback_rms(seconds=2.5, samplerate=None):
+    """Reproduce un tono de prueba por el altavoz por defecto y lo captura por
+    loopback al mismo tiempo; devuelve el RMS capturado. Confirma que la
+    captura de audio del sistema funciona, sin depender de un video externo."""
+    samplerate = samplerate or config.SAMPLE_RATE
+    speaker = sc.default_speaker()
+    loopback = sc.get_microphone(speaker.name, include_loopback=True)
+
+    t = np.linspace(0, seconds, int(samplerate * seconds), endpoint=False)
+    tone = (0.3 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
+
+    def _play():
+        try:
+            speaker.play(tone, samplerate=samplerate)
+        except Exception:
+            pass
+
+    player = threading.Thread(target=_play, daemon=True)
+    player.start()
+    with loopback.recorder(samplerate=samplerate, channels=1, blocksize=config.BLOCKSIZE) as rec:
+        data = rec.record(numframes=int(samplerate * seconds))
+    player.join(timeout=2)
+
+    arr = data[:, 0] if data.ndim > 1 else data
+    return _rms(arr.astype(np.float32))
 
 
 def _resolve_devices():

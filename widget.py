@@ -9,8 +9,6 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, simpledialog
 
-import soundcard as sc
-
 import config
 from core import naming, recorder, settings, summarizer, transcriber
 
@@ -132,7 +130,7 @@ class Widget:
             return
         default_label = "(predeterminado del sistema)"
         try:
-            device_names = [m.name for m in sc.all_microphones()]
+            device_names = recorder.list_microphone_names()
         except Exception as exc:
             messagebox.showerror("Microfono", f"No pude listar microfonos: {exc}", parent=self.root)
             return

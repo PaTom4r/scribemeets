@@ -10,9 +10,12 @@ transcrito viaja a la API para el resumen.
 — no requiere Python ni configurar nada a mano.
 
 Al abrir ScribeMeets por primera vez, un asistente de bienvenida te deja elegir la
-carpeta donde se guardan grabaciones/transcripciones/resúmenes, te guía para conectar
-tu propia suscripción de Claude Code (`claude -p`, sin cobro por token) y verifica que
-todo funcione en tu equipo antes de mostrar el widget flotante.
+carpeta donde se guardan grabaciones/transcripciones/resúmenes, elegir y **probar tu
+micrófono** (graba 2 segundos reales y confirma que capta audio), **probar la captura
+de audio del sistema** (reproduce un tono corto por tus parlantes/audífonos y confirma
+que se captura por loopback), te guía para conectar tu propia suscripción de Claude
+Code (`claude -p`, sin cobro por token), y verifica que todo funcione en tu equipo
+antes de mostrar el widget flotante.
 
 Clic derecho sobre la pastilla para cambiar el título de la reunión o el **micrófono**
 de entrada (por si tu equipo tiene más de uno). El botón **✕** cierra la app.
