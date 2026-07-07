@@ -6,7 +6,11 @@ output/
 tests/fixtures/*.wav
 .env
 
+# Estado interno de Claude Code (no es parte del proyecto)
+.claude/
+
 # Artefactos de empaquetado (PyInstaller + Inno Setup)
 dist/
 build/
 installer_dist/
+packaging/icon.ico

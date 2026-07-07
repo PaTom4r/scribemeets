@@ -7,10 +7,12 @@ import os
 import queue
 import threading
 import tkinter as tk
-from tkinter import simpledialog
+from tkinter import messagebox, simpledialog
+
+import soundcard as sc
 
 import config
-from core import naming, recorder, summarizer, transcriber
+from core import naming, recorder, settings, summarizer, transcriber
 
 BG = "#1e1e1e"
 BG_HOVER = "#2b2b2b"
@@ -89,6 +91,13 @@ class Widget:
         )
         self.min_btn.grid(row=0, column=3)
 
+        self.close_btn = tk.Button(
+            self.frame, text="✕", command=self._on_close,
+            bg=BG, fg=FG, relief="flat", bd=0, activebackground="#c0392b",
+            activeforeground="white", font=("Segoe UI", 9), width=2, cursor="hand2",
+        )
+        self.close_btn.grid(row=0, column=4, padx=(2, 0))
+
     def _bind_drag(self):
         for w in (self.root, self.frame, self.dot, self.status_lbl):
             w.bind("<ButtonPress-1>", self._drag_start)
@@ -97,8 +106,9 @@ class Widget:
     def _bind_context_menu(self):
         menu = tk.Menu(self.root, tearoff=0)
         menu.add_command(label="Titulo...", command=self._ask_title)
+        menu.add_command(label="Microfono...", command=self._choose_microphone)
         menu.add_separator()
-        menu.add_command(label="Salir", command=self.root.destroy)
+        menu.add_command(label="Salir", command=self._on_close)
         for w in (self.dot, self.status_lbl, self.frame):
             w.bind("<Button-3>", lambda e: menu.tk_popup(e.x_root, e.y_root))
 
@@ -116,6 +126,63 @@ class Widget:
                                      initialvalue=self.title, parent=self.root)
         if new:
             self.title = new
+
+    def _choose_microphone(self):
+        if self.state != "idle":
+            return
+        default_label = "(predeterminado del sistema)"
+        try:
+            device_names = [m.name for m in sc.all_microphones()]
+        except Exception as exc:
+            messagebox.showerror("Microfono", f"No pude listar microfonos: {exc}", parent=self.root)
+            return
+
+        current = settings.load().get("microphone")
+        win = tk.Toplevel(self.root, bg=BG)
+        win.title("Elegir microfono")
+        win.attributes("-topmost", True)
+        win.resizable(False, False)
+
+        tk.Label(win, text="Microfono de entrada:", fg=FG, bg=BG,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=14, pady=(12, 6))
+
+        var = tk.StringVar(value=current or default_label)
+        options_frame = tk.Frame(win, bg=BG)
+        options_frame.pack(padx=14, pady=(0, 10), fill="both")
+        for opt in [default_label] + device_names:
+            tk.Radiobutton(
+                options_frame, text=opt, variable=var, value=opt, fg=FG, bg=BG,
+                selectcolor=BG_HOVER, activebackground=BG, activeforeground=FG,
+                font=("Segoe UI", 9), anchor="w", justify="left",
+            ).pack(fill="x", anchor="w")
+
+        def _save():
+            chosen = var.get()
+            settings.save({"microphone": None if chosen == default_label else chosen})
+            win.destroy()
+
+        btn_row = tk.Frame(win, bg=BG)
+        btn_row.pack(fill="x", padx=14, pady=(0, 12))
+        self._button(btn_row, "Cancelar", win.destroy).pack(side="right", padx=(0, 8))
+        self._button(btn_row, "Guardar", _save, primary=True).pack(side="right")
+
+    def _button(self, parent, text, command, primary=False):
+        return tk.Button(
+            parent, text=text, command=command,
+            bg="#4a90d9" if primary else BG_HOVER, fg="white" if primary else FG,
+            relief="flat", bd=0, activebackground="#3a3a3a", activeforeground=FG,
+            font=("Segoe UI", 9), padx=10, pady=4, cursor="hand2",
+        )
+
+    def _on_close(self):
+        if self.state not in ("idle", "done"):
+            if not messagebox.askyesno(
+                "Cerrar ScribeMeets",
+                "Hay una grabacion/proceso en curso. Si cierras ahora se pierde. Cerrar igual?",
+                parent=self.root,
+            ):
+                return
+        self.root.destroy()
 
     # ---------- Render ----------
     def _render(self):

@@ -1,6 +1,8 @@
 ; Instalador de ScribeMeets (Inno Setup).
 ; Empaqueta la salida onedir de PyInstaller (dist\ScribeMeets\) generada por
-; packaging\scribemeets.spec. Compilar con: iscc packaging\installer.iss
+; packaging\scribemeets.spec. Requiere correr PyInstaller ANTES (genera tambien
+; packaging\icon.ico, usado por SetupIconFile mas abajo). Compilar con:
+;   pyinstaller packaging\scribemeets.spec && iscc packaging\installer.iss
 ; Version override desde CI: iscc /DMyAppVersion=1.2.3 packaging\installer.iss
 
 #ifndef MyAppVersion
@@ -28,6 +30,9 @@ Compression=lzma2/max
 SolidCompression=yes
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
+; icon.ico lo genera packaging\scribemeets.spec (a partir de icon.png) en el
+; paso previo de PyInstaller del pipeline de build.
+SetupIconFile=icon.ico
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"

@@ -8,6 +8,9 @@ import subprocess
 import threading
 import tkinter as tk
 from pathlib import Path
+from tkinter import filedialog
+
+from core import settings
 
 MARKER = Path.home() / ".scribemeets" / "onboarded"
 
@@ -107,9 +110,35 @@ class Wizard:
             "Solo el texto transcrito viaja a Anthropic para generar el resumen."
         ))
         self._clear_buttons()
-        self._button(self.btn_row, "Continuar", self._step_claude_check, primary=True).pack(side="right")
+        self._button(self.btn_row, "Continuar", self._step_folder, primary=True).pack(side="right")
 
-    # ---------- Paso 2: Deteccion de Claude Code ----------
+    # ---------- Paso 2: Carpeta de guardado ----------
+    def _step_folder(self):
+        self.title_lbl.config(text="Carpeta de guardado")
+        self._folder_choice = settings.load().get("output_dir") or str(Path.home() / "ScribeMeets")
+        self._render_folder_msg()
+        self._clear_buttons()
+        self._button(self.btn_row, "Elegir otra carpeta...", self._pick_folder).pack(side="left")
+        self._button(self.btn_row, "Continuar", self._confirm_folder, primary=True).pack(side="right")
+
+    def _render_folder_msg(self):
+        self.msg_lbl.config(text=(
+            "Las grabaciones, transcripciones y resumenes se guardaran en:\n\n"
+            f"{self._folder_choice}\n\n"
+            "Puedes elegir otra carpeta o dejar la sugerida."
+        ))
+
+    def _pick_folder(self):
+        chosen = filedialog.askdirectory(title="Elegir carpeta de guardado", parent=self.root)
+        if chosen:
+            self._folder_choice = chosen
+            self._render_folder_msg()
+
+    def _confirm_folder(self):
+        settings.save({"output_dir": self._folder_choice})
+        self._step_claude_check()
+
+    # ---------- Paso 3: Deteccion de Claude Code ----------
     def _step_claude_check(self):
         self.title_lbl.config(text="Conectar tu Claude Code")
         if _claude_available():
@@ -127,7 +156,7 @@ class Wizard:
         self._button(self.btn_row, "Ya lo instale, verificar", self._step_claude_check,
                       primary=True).pack(side="right")
 
-    # ---------- Paso 3: Verificacion de sesion ----------
+    # ---------- Paso 4: Verificacion de sesion ----------
     def _step_session_check(self):
         self.title_lbl.config(text="Verificando tu sesion...")
         self.msg_lbl.config(text="Probando 'claude -p' con tu cuenta. Puede tardar unos segundos.")
@@ -158,7 +187,7 @@ class Wizard:
     def _launch_login(self):
         subprocess.Popen(["cmd", "/c", "start", "Claude Code - inicia sesion", "cmd", "/k", "claude"])
 
-    # ---------- Paso 4: Prueba de humo del decodificador de audio ----------
+    # ---------- Paso 5: Prueba de humo del decodificador de audio ----------
     def _step_audio_check(self):
         self.title_lbl.config(text="Verificando la transcripcion local...")
         self.msg_lbl.config(text="Un momento...")
@@ -193,7 +222,7 @@ class Wizard:
         self._button(self.btn_row, "Saltar por ahora", self._finish).pack(side="left")
         self._button(self.btn_row, "Reintentar", self._step_audio_check, primary=True).pack(side="right")
 
-    # ---------- Paso 5: Listo ----------
+    # ---------- Paso 6: Listo ----------
     def _step_done(self):
         self.title_lbl.config(text="Todo listo")
         self.msg_lbl.config(text="ScribeMeets esta configurado con tu cuenta. Se abrira la pastilla flotante.")

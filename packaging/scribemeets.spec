@@ -12,6 +12,17 @@ from PyInstaller.utils.hooks import collect_all
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 
+# Icono: fuente unica de verdad es icon.png (en la raiz del repo); se genera
+# packaging/icon.ico como artefacto de build (gitignored) para el .exe y,
+# despues, para el instalador de Inno Setup.
+ICON_PNG = os.path.join(ROOT, "icon.png")
+ICON_ICO = os.path.join(SPECPATH, "icon.ico")
+if os.path.exists(ICON_PNG):
+    from PIL import Image
+    img = Image.open(ICON_PNG).convert("RGBA")
+    img.save(ICON_ICO, sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+ICON = ICON_ICO if os.path.exists(ICON_ICO) else None
+
 COLLECT_ALL_PACKAGES = (
     "av",
     "ctranslate2",
@@ -63,7 +74,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=None,
+    icon=ICON,
 )
 
 coll = COLLECT(

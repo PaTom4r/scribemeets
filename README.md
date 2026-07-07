@@ -9,9 +9,13 @@ transcrito viaja a la API para el resumen.
 **[⬇️ Descargar instalador](https://github.com/osmanbelgrano/scribemeets/releases/latest/download/ScribeMeetsSetup.exe)**
 — no requiere Python ni configurar nada a mano.
 
-Al abrir ScribeMeets por primera vez, un asistente de bienvenida te guía para conectar
+Al abrir ScribeMeets por primera vez, un asistente de bienvenida te deja elegir la
+carpeta donde se guardan grabaciones/transcripciones/resúmenes, te guía para conectar
 tu propia suscripción de Claude Code (`claude -p`, sin cobro por token) y verifica que
 todo funcione en tu equipo antes de mostrar el widget flotante.
+
+Clic derecho sobre la pastilla para cambiar el título de la reunión o el **micrófono**
+de entrada (por si tu equipo tiene más de uno). El botón **✕** cierra la app.
 
 ## Estado (verificado el 2026-06-25)
 
@@ -108,7 +112,8 @@ scribemeets/
     recorder.py     # captura loopback + micrófono
     transcriber.py  # faster-whisper local
     summarizer.py   # resumen con Claude
-    onboarding.py   # asistente de primera vez (conecta Claude Code)
+    onboarding.py   # asistente de primera vez (conecta Claude Code, carpeta)
+    settings.py     # preferencias del usuario (microfono, carpeta) en ~/.scribemeets/
   packaging/
     scribemeets.spec  # PyInstaller (bundle onedir)
     installer.iss     # Inno Setup (instalador Windows)

@@ -3,8 +3,27 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-RECORDINGS_DIR = ROOT / "recordings"
-OUTPUT_DIR = ROOT / "output"
+
+
+def _output_base():
+    from core import settings
+    custom = settings.load().get("output_dir")
+    return Path(custom) if custom else ROOT
+
+
+def __getattr__(name):
+    # RECORDINGS_DIR/OUTPUT_DIR/MIC_NAME se resuelven en cada acceso (no al
+    # importar) para que un cambio guardado desde el widget/onboarding
+    # aplique de inmediato, sin reiniciar la app. Default: carpeta del repo
+    # (uso desde CLI/fuente) si el usuario no configuro una carpeta propia.
+    if name == "RECORDINGS_DIR":
+        return _output_base() / "recordings"
+    if name == "OUTPUT_DIR":
+        return _output_base() / "output"
+    if name == "MIC_NAME":
+        from core import settings
+        return settings.load().get("microphone")
+    raise AttributeError(name)
 
 # --- Audio ---
 SAMPLE_RATE = 16000          # Whisper espera 16 kHz

@@ -26,10 +26,15 @@ def list_devices():
 def _resolve_devices():
     speaker = sc.default_speaker()
     loopback = sc.get_microphone(speaker.name, include_loopback=True)
+    mic_name = config.MIC_NAME
     try:
-        mic = sc.default_microphone()
+        mic = sc.get_microphone(mic_name) if mic_name else sc.default_microphone()
     except Exception:
-        mic = None
+        # El microfono configurado ya no existe (desconectado, etc.) -> default.
+        try:
+            mic = sc.default_microphone()
+        except Exception:
+            mic = None
     return loopback, mic
 
 
