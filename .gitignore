@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+recordings/
+output/
+tests/fixtures/*.wav
+.env
+
+# Artefactos de empaquetado (PyInstaller + Inno Setup)
+dist/
+build/
+installer_dist/
