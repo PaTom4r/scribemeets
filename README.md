@@ -47,7 +47,7 @@ $py = ".\.venv\Scripts\python.exe"
 # 1) Grabar una reunión (graba hasta que presiones ENTER)
 & $py scribemeets.py record --title "kickoff_cliente"
 
-# 2) Transcribir (la 1a vez descarga large-v3, ~1.5 GB)
+# 2) Transcribir (la 1a vez descarga large-v3-turbo, ~1.6 GB)
 & $py scribemeets.py transcribe recordings\20260625_kickoff_cliente_v1.wav
 
 # 3) Resumir (usa tu plan via Claude Code; o la API si defines ANTHROPIC_API_KEY)
@@ -89,16 +89,17 @@ Forzar uno u otro: `SCRIBE_BACKEND=cli` o `SCRIBE_BACKEND=api`.
 |---|---|---|
 | `ANTHROPIC_API_KEY` | — | Opcional. Con clave usa la API; sin clave, tu plan vía Claude Code |
 | `SCRIBE_BACKEND` | `auto` | `cli` (tu plan) · `api` (clave) · `auto` elige |
-| `SCRIBE_WHISPER_MODEL` | `large-v3` | `medium` es más rápido en CPU, algo menos preciso |
+| `SCRIBE_WHISPER_MODEL` | `large-v3-turbo` | `large-v3` para máxima calidad (mucho más lento en CPU) |
 | `SCRIBE_LANG` | `es` | Idioma de la transcripción (`en`, `auto`, etc.) |
 | `SCRIBE_ANTHROPIC_MODEL` | `claude-opus-4-8` | `claude-sonnet-4-6` para abaratar el resumen |
-| `SCRIBE_VAD` | `0` | `1` filtra silencios (acelera reuniones largas) |
+| `SCRIBE_VAD` | `1` | `0` desactiva el filtro de silencios (más lento, transcribe todo) |
 
 ## Limitaciones conocidas (v1)
 
 - **Sin diarización:** no distingue quién habló.
 - **CPU, no GPU:** la GPU Intel Arc no tiene CUDA; la transcripción corre en CPU (modo batch).
-  Una reunión de 1 h con `large-v3` puede tardar; usa `medium` si necesitas rapidez.
+  Con `large-v3-turbo` + filtro de silencios, una reunión de 1 h tarda ~10-15 min en un
+  laptop de 8 núcleos (con el antiguo `large-v3` podía tardar más que la reunión misma).
 - **Deriva de reloj:** en sesiones muy largas (>~1 h), los dos streams pueden desfasarse
   levemente al mezclarse a un solo WAV.
 

@@ -30,13 +30,16 @@ SAMPLE_RATE = 16000          # Whisper espera 16 kHz
 BLOCKSIZE = 2048
 
 # --- Transcripcion (faster-whisper, local) ---
-# large-v3 = mejor calidad en espanol; se descarga en la 1a corrida real (~1.5 GB).
-# Para mayor velocidad en CPU, exporta SCRIBE_WHISPER_MODEL=medium
-WHISPER_MODEL = os.getenv("SCRIBE_WHISPER_MODEL", "large-v3")
+# large-v3-turbo = casi la misma calidad en espanol que large-v3 pero con el
+# decoder 8x mas chico (~5x mas rapido en CPU); se descarga en la 1a corrida
+# real (~1.6 GB). Para volver al modelo antiguo: SCRIBE_WHISPER_MODEL=large-v3
+WHISPER_MODEL = os.getenv("SCRIBE_WHISPER_MODEL", "large-v3-turbo")
 WHISPER_DEVICE = "cpu"       # GPU Intel Arc no soporta CUDA (ctranslate2)
 WHISPER_COMPUTE = os.getenv("SCRIBE_WHISPER_COMPUTE", "int8")
 WHISPER_LANGUAGE = os.getenv("SCRIBE_LANG", "es")
-WHISPER_VAD = os.getenv("SCRIBE_VAD", "0") == "1"   # filtro de silencio (opcional)
+# Filtro de silencio (Silero VAD): las reuniones son 30-60% silencio; saltarlo
+# acelera en esa proporcion y evita alucinaciones de Whisper en tramos mudos.
+WHISPER_VAD = os.getenv("SCRIBE_VAD", "1") == "1"
 
 # --- Resumen (Claude) ---
 # Backend: "auto" elige CLI (tu plan, sin API key) si no hay ANTHROPIC_API_KEY.
