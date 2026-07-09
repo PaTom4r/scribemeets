@@ -3,6 +3,7 @@ del usuario, prueba el microfono y el audio del sistema, y detecta problemas
 conocidos (Claude Code ausente/sin sesion, Smart App Control bloqueando
 faster-whisper) antes de abrir la pastilla flotante.
 """
+import os
 import queue
 import shutil
 import subprocess
@@ -44,11 +45,17 @@ def _npm_available():
     return any(shutil.which(n) for n in ("npm", "npm.cmd"))
 
 
+# Sin esto, cada subprocess de consola lanzado desde el .exe (GUI) abre una
+# ventana negra visible durante el wizard.
+_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
+
 def _install_claude_code():
     """Corre 'npm install -g @anthropic-ai/claude-code'. Devuelve (ok, detalle)."""
     cmd = ["cmd", "/c", "npm", "install", "-g", "@anthropic-ai/claude-code"]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180,
+                              creationflags=_NO_WINDOW)
         if proc.returncode == 0:
             return True, proc.stdout.strip()
         return False, (proc.stderr or proc.stdout).strip()
@@ -59,7 +66,8 @@ def _install_claude_code():
 def _claude_logged_in():
     cmd = ["cmd", "/c", "claude", "-p", "responde solo con OK"]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30,
+                              creationflags=_NO_WINDOW)
         return proc.returncode == 0 and len(proc.stdout.strip()) > 0
     except Exception:
         return False

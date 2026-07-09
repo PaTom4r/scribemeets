@@ -99,9 +99,12 @@ def _summarize_cli(transcript_text, title, model=None):
         base += ["--model", model]
     # En Windows `claude` es un .cmd/.ps1: invocar via cmd /c para resolverlo bien.
     cmd = (["cmd", "/c"] + base) if os.name == "nt" else base
+    # CREATE_NO_WINDOW: desde el .exe (GUI) cada subprocess de consola abre una
+    # ventana negra sobre el widget si no se pide lo contrario.
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     proc = subprocess.run(
         cmd, input=prompt, capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=300,
+        encoding="utf-8", errors="replace", timeout=300, creationflags=flags,
     )
     if proc.returncode != 0:
         raise RuntimeError(f"claude -p fallo (code {proc.returncode}): {proc.stderr.strip()[:300]}")
