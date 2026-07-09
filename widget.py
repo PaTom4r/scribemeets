@@ -289,6 +289,9 @@ class Widget:
                     self.status_lbl.config(text=f"Error: {payload[:35]}")
                     self.state = "idle"
                     self.action_btn.config(text=ACTION_LABEL["idle"], state="normal")
+                    # _render() lo oculta en transcribing/summarizing; sin esto
+                    # el boton no vuelve y el widget queda inutilizable.
+                    self.action_btn.grid()
                     self.dot.config(fg=COLOR["idle"])
         except queue.Empty:
             pass
