@@ -17,6 +17,8 @@ def _get_model(size):
 def transcribe(wav_path, model_size=None, language=None, vad=None):
     size = model_size or config.WHISPER_MODEL
     language = language if language is not None else config.WHISPER_LANGUAGE
+    if language in ("", "auto"):
+        language = None  # faster-whisper autodetecta con None, no con "auto"
     vad = config.WHISPER_VAD if vad is None else vad
     model = _get_model(size)
     segments, info = model.transcribe(
