@@ -118,8 +118,12 @@ def _mix(a, b):
         return np.clip(b, -1.0, 1.0)
     if b.size == 0:
         return np.clip(a, -1.0, 1.0)
-    n = min(a.size, b.size)
-    mix = a[:n] * 0.8 + b[:n] * 0.9
+    # Rellenar con silencio la fuente mas corta (si un dispositivo murio a
+    # mitad de reunion, se conserva todo lo que la otra fuente si capturo).
+    n = max(a.size, b.size)
+    a = np.pad(a, (0, n - a.size))
+    b = np.pad(b, (0, n - b.size))
+    mix = a * 0.8 + b * 0.9
     peak = float(np.max(np.abs(mix)))
     if peak > 1.0:
         mix = mix / peak
